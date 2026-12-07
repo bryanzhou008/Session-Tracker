@@ -1,0 +1,9 @@
+# Machine-local runtime state: session ids, project paths, raw terminal scrollback.
+# Never commit these (the repo is public).
+snapshot.json
+snapshot.*.json
+.snapshot.prev.json
+history/
+scrollback/
+cron.log
+.last-run.txt
