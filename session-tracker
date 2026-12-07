@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""Entry point; see README.md. Works from any cwd and through a symlink (e.g. ~/.local/bin/st)."""
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, here)
+os.environ["PATH"] = os.environ.get("PATH", "") + ":/usr/local/bin:/usr/bin:/bin"  # cron has a bare PATH
+
+from sessiontracker.cli import main  # noqa: E402
+
+sys.exit(main())

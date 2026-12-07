@@ -1,0 +1,33 @@
+{
+  "_comment": "Copy to config.json (git-ignored) or ~/.config/session-tracker/config.json. Every key is optional.",
+
+  "state_dir": "~/.local/state/session-tracker",
+  "keep_history": 30,
+  "scrollback_lines": 300,
+  "stagger_seconds": 1.5,
+  "partial_guard": true,
+
+  "agents": {
+    "claude":      {"extra_homes": ["~/.claude-work"]},
+    "codex":       {"extra_homes": ["~/.codex-other"], "autodetect_homes": true},
+    "antigravity": {"home": "~/.gemini/antigravity-cli"},
+    "opencode":    {"db": "~/.local/share/opencode/opencode.db"},
+    "grok":        {"home": "~/.grok"},
+    "muse":        {"data_dir": "~/.local/share/muse"},
+    "some-agent":  {"enabled": false}
+  },
+
+  "custom_agents": [
+    {
+      "name": "mycli",
+      "exe_names": ["mycli"],
+      "resume": "mycli --resume {id}",
+      "resume_no_id": "mycli --continue",
+      "id_flags": ["--resume", "-r"],
+      "live_file_regex": "/\\.mycli/sessions/([0-9a-f-]+)\\.jsonl$",
+      "sessions_glob": "~/.mycli/sessions/*.jsonl",
+      "sessions_id_regex": "([0-9a-f-]+)\\.jsonl$",
+      "cwd_json_key": "cwd"
+    }
+  ]
+}

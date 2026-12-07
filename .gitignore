@@ -1,5 +1,12 @@
 # Machine-local runtime state: session ids, project paths, raw terminal scrollback.
 # Never commit these (the repo is public).
+state/
+config.json
+
+# legacy tmux-restore layout (migrated into state/<host>/ by install.sh; the two scripts stay
+# until install.sh has replaced the old crontab line that runs them)
+snapshot.py
+snapshot-daily.sh
 snapshot.json
 snapshot.*.json
 .snapshot.prev.json
@@ -7,3 +14,6 @@ history/
 scrollback/
 cron.log
 .last-run.txt
+
+__pycache__/
+*.pyc
