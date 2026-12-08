@@ -46,7 +46,8 @@ def update_index(path: str, found: List[Dict]) -> Dict:
         s["first_seen"] = old.get("first_seen", now)
         s["last_seen"] = now
         sess[key] = s
-    agents_scanned = {s["agent"] for s in found}
+    # only an adapter that scanned cleanly can report a deletion; an adapter error is not one
+    agents_scanned = {s["agent"] for s in found} - {s["agent"] for s in found if s.get("error")}
     for key, s in sess.items():
         if key not in seen and s.get("agent") in agents_scanned and not s.get("gone"):
             s["gone"] = True

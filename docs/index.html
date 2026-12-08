@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session-Tracker docs</title>
+<meta name="claude:search" content="Documentation website for Session-Tracker, a Linux command-line tool that snapshots every tmux pane and the coding-agent conversation running in it, then restores them after a reboot. Part one explains setup, restore, supported agents, safety rules and limits for people; part two is a maintainer's manual for coding agents with file formats, the adapter interface, algorithms, tests and recipes. Laid out like a newspaper technology page, with terminal-window figures on a salmon ground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical reference with two readers, calm, exact, nothing decorative
+   IDEA a newspaper technology page about tmux: the navigation is a tmux status bar, the figures are terminal windows
+   PICTURE one tmux window shown three times: running, recorded to snapshot.json, rebuilt after a reboot
+   COLOUR salmon #ffe3dc ground, ink #1a1817, teal #0d7680 (status bar, links), claret #990f3d (the reboot, warnings); part 2 on white
+   TYPE Libre Franklin 800 + Libre Franklin; JetBrains Mono for code and terminals
+   LAYOUT title and finding across the top, the three-stage figure full width beneath; stages stack under 1000px */
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f2e8e3);--mute:light-dark(#5e4f49,#b8a79f);--rule:light-dark(#e9b6a7,#3e302a);--panel:light-dark(#fff6f2,#251c18);--paper:light-dark(#ffffff,#141010);--teal:light-dark(#0d7680,#56c3cb);--claret:light-dark(#990f3d,#ff7f9f);--code:light-dark(#f8e6e0,#2c221d);--term:#1a1817;--tink:#ece3de;--tdim:#9b8c85;--tcmd:#7fd6dc}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Libre Franklin",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:var(--teal);text-underline-offset:2px}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}
+code{overflow-wrap:anywhere;background:var(--code);padding:1px 4px;border-radius:3px}
+pre{margin:0;padding:14px 16px;overflow-x:auto;line-height:1.5;background:var(--panel);border:1px solid var(--rule);border-radius:0 0 6px 6px}
+pre code{background:none;padding:0;overflow-wrap:normal}
+.wrap{max-width:1120px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band+.band{border-top:1px solid var(--rule)}
+h1,h2,h3{font-weight:800;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(40px,6vw,52px)}
+h2{font-size:clamp(26px,3.4vw,34px);margin-bottom:14px}
+h3{font-size:20px;margin:30px 0 8px;letter-spacing:-.01em}
+p,ul,ol{max-width:74ch}
+li{margin:4px 0}
+.lead{font-size:20px;line-height:1.45;max-width:62ch;margin:14px 0 6px}
+.small,.note{font-size:14px;color:var(--mute)}
+.top{background:#0d7680;color:#fff;font:600 14px/1 "JetBrains Mono",ui-monospace,monospace}
+.top .row{display:flex;gap:4px;align-items:center;overflow-x:auto;padding:0 max(5vw,16px);white-space:nowrap}
+.top a{color:#fff;text-decoration:none;padding:14px 8px;flex:none}
+.top a:hover,.top a:focus-visible{background:#0a5d65;outline:none}
+.top .sess{background:#06464c;padding:14px 10px;flex:none}
+.top .sep{opacity:.55;padding:0 6px;flex:none}
+@media(min-width:900px){.top{position:sticky;top:0;z-index:5}html{scroll-padding-top:60px}}
+.flow{display:grid;grid-template-columns:minmax(0,1.25fr) 52px minmax(0,.72fr) 52px minmax(0,1.25fr);margin-top:30px}
+.stage{display:flex;flex-direction:column;gap:8px}
+.cap{font-weight:600;font-size:14px}
+.tmux{flex:1;min-height:240px;display:flex;flex-direction:column;background:var(--term);color:var(--tink);border-radius:6px;overflow:hidden;border:1px solid #000}
+.panes{flex:1;display:grid;grid-template-columns:1.2fr 1fr;grid-template-rows:1fr 1fr;gap:1px;background:#4a3e38}
+.pane{background:var(--term);padding:9px 8px;font:13px/1.45 "JetBrains Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+.pane.tall{grid-row:span 2}
+.pane b{font-weight:600;color:#fff}
+.pane .d{color:var(--tdim)}
+.pane .c{color:var(--tcmd)}
+.bar{display:flex;justify-content:space-between;background:#0d7680;color:#fff;font:13px/1.6 "JetBrains Mono",ui-monospace,monospace;padding:0 8px}
+.json{flex:1;margin:0;border-radius:6px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper)}
+.json .k{color:var(--teal)}
+.json .hl{background:color-mix(in srgb,var(--teal) 18%,transparent)}
+.arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13px;line-height:1.25;color:var(--mute);text-align:center}
+.arrow svg{width:36px;height:16px;flex:none}
+.arrow.boot{color:var(--claret);font-weight:600}
+@media(max-width:999px){.flow{grid-template-columns:minmax(0,1fr)}.arrow{flex-direction:row;padding:10px 0}.arrow svg{transform:rotate(90deg)}.json{min-height:0}}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin-top:26px}
+.facts div{background:var(--bg);padding:12px 14px;font-size:15px;line-height:1.45}
+.facts b{display:block;font-size:17px}
+.code{margin:14px 0 18px;max-width:100%}
+.codehead{display:flex;justify-content:space-between;align-items:center;background:var(--code);border:1px solid var(--rule);border-bottom:0;border-radius:6px 6px 0 0;padding:4px 6px 4px 12px;font-size:14px;color:var(--mute)}
+.codehead button{font:600 14px "Libre Franklin",sans-serif;color:var(--teal);background:transparent;border:1px solid var(--rule);border-radius:4px;min-height:32px;padding:0 12px;cursor:pointer}
+.codehead button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.scroll{overflow-x:auto;margin:14px 0 18px}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--rule)}
+th{font-weight:600;border-bottom:2px solid var(--ink);white-space:nowrap}
+td:first-child{white-space:nowrap}
+td.w{white-space:normal}
+.ok{color:var(--teal);font-weight:600}
+.warn{color:var(--claret);font-weight:600}
+.ladder{list-style:none;padding:0;margin:16px 0;max-width:none;counter-reset:r;border-top:2px solid var(--ink)}
+.ladder li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:10px 0;margin:0;border-bottom:1px solid var(--rule);counter-increment:r}
+.ladder li::before{content:counter(r);font-weight:800;font-size:20px;color:var(--teal)}
+.ladder .tag{font:13px "JetBrains Mono",monospace;background:var(--code);padding:2px 8px;border-radius:3px;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr));gap:8px 40px}
+.callout{border-left:4px solid var(--claret);background:var(--panel);padding:12px 16px;margin:16px 0;max-width:74ch}
+.part2{background:var(--paper)}
+.part2 .band+.band{border-top-color:light-dark(#e6e1de,#2b2421)}
+.part2 pre{background:light-dark(#faf7f5,#1d1715)}
+.p2head{background:var(--ink);color:var(--bg)}
+.p2head h2{font-size:clamp(32px,4.6vw,48px);margin:0 0 10px}
+.p2head p{max-width:70ch;margin:0;font-size:18px}
+.p2head code{background:color-mix(in srgb,var(--bg) 18%,transparent);color:inherit}
+.lanes{display:grid;gap:14px;margin:18px 0}
+.lane{display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px;align-items:center}
+.lane>b{font-size:15px}
+.stations{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.st{font:13px/1.35 "JetBrains Mono",monospace;border:1px solid var(--rule);background:var(--panel);border-radius:4px;padding:6px 8px}
+.st.out{border-color:var(--teal);color:var(--teal)}
+.to{color:var(--mute);font-size:15px}
+@media(max-width:600px){.lane{grid-template-columns:minmax(0,1fr)}.ladder li{grid-template-columns:2em minmax(0,1fr)}.ladder .tag{grid-column:2}table{font-size:14px}th,td{padding:6px 8px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;flex-direction:column;border:0;padding:3px 0;white-space:normal}.stack td::before{content:attr(data-l);font-size:13px;color:var(--mute)}body{font-size:16px}.lead{font-size:18px}}
+footer{font-size:14px;color:var(--mute)}
+@media(prefers-reduced-motion:no-preference){.arrow.boot svg{animation:nudge 2.4s ease-in-out infinite}@keyframes nudge{50%{translate:4px 0}}}
+@media(prefers-reduced-motion:no-preference) and (max-width:999px){.arrow.boot svg{animation:none}}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Sections"><div class="row">
+<span class="sess">[Session-Tracker]</span>
+<a href="#setup">0:setup</a><a href="#after-reboot">1:reboot</a><a href="#agents">2:agents</a><a href="#sessions">3:sessions</a><a href="#commands">4:commands</a><a href="#safety">5:safety</a><a href="#limits">6:limits</a>
+<span class="sep">|</span>
+<a href="#for-agents">for agents:</a><a href="#rules">rules</a><a href="#map">map</a><a href="#flow">data flow</a><a href="#formats">formats</a><a href="#adapters">adapters</a><a href="#internals">internals</a><a href="#restore-steps">restore</a><a href="#tests">tests</a><a href="#recipes">recipes</a><a href="#gaps">gaps</a><a href="#troubleshooting">troubleshooting</a>
+</div></nav>
+
+<header class="band" id="top"><div class="wrap">
+<h1>Session-Tracker</h1>
+<p class="lead">Every hour it records each tmux pane on a Linux server and the coding-agent conversation running inside it. After a reboot, one command rebuilds the tmux sessions, windows and pane layouts, and resumes each conversation in its own pane.</p>
+<p>It also keeps an index of every session that Claude Code, Codex, Antigravity, opencode, Grok and Muse have stored on the machine, open or not, so you can find and resume any of them later.</p>
+
+<figure class="flow" aria-label="One tmux window, recorded every hour and rebuilt after a reboot" style="margin-inline:0">
+ <div class="stage">
+  <div class="cap">Running now</div>
+  <div class="tmux">
+   <div class="panes">
+    <div class="pane tall"><b>agy</b> <span class="d">~/web</span><br><span class="d">› Make the hero image lazy-load</span><br><span class="d">Thinking…</span></div>
+    <div class="pane"><b>claude</b> <span class="d">~/app</span><br><span class="d">› Fix the flaky login test</span></div>
+    <div class="pane"><b>codex</b> <span class="d">~/api</span><br><span class="d">gpt-6 · ~/api · Retry backoff</span></div>
+   </div>
+   <div class="bar"><span>[work] 0:agents*</span><span>15:17</span></div>
+  </div>
+ </div>
+ <div class="arrow"><svg viewBox="0 0 36 16" aria-hidden="true"><path d="M0 8h30M24 2l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>cron, hourly<br>at :17</div>
+ <div class="stage">
+  <div class="cap">Recorded to snapshot.json</div>
+<pre class="json mono">{<span class="k">"session"</span>: "work",
+ <span class="k">"window"</span>: 0,
+ <span class="k">"pane"</span>: 1,
+ <span class="k">"cwd"</span>: "~/app",
+ <span class="k">"agent"</span>: "claude",
+ <span class="hl"><span class="k">"session_id"</span>:
+  "4f2a9c1e-5b7d…"</span>,
+ <span class="k">"id_source"</span>:
+  "pid-file"}
+<span style="color:var(--mute)">+ 2 more panes,
+  layout, sizes</span></pre>
+ </div>
+ <div class="arrow boot"><svg viewBox="0 0 36 16" aria-hidden="true"><path d="M0 8h30M24 2l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>reboot, then<br>restore</div>
+ <div class="stage">
+  <div class="cap">Rebuilt by <code>session-tracker restore</code></div>
+  <div class="tmux">
+   <div class="panes">
+    <div class="pane tall"><span class="d">$</span> <span class="c">cd ~/web &amp;&amp;<br>agy --conversation<br>7b3d0e52…</span></div>
+    <div class="pane"><span class="d">$</span> <span class="c">cd ~/app &amp;&amp;<br>claude --resume<br>4f2a9c1e…</span></div>
+    <div class="pane"><span class="d">$</span> <span class="c">cd ~/api &amp;&amp;<br>codex resume<br>9c1e7a20…</span></div>
+   </div>
+   <div class="bar"><span>[work] 0:agents*</span><span>09:02</span></div>
+  </div>
+ </div>
+</figure>
+<p class="note">Example data. Session ids are shortened.</p>
+
+<div class="facts">
+ <div><b>Six agents built in</b>Claude Code, Codex, Antigravity, opencode, Grok, Muse. Others can be added in a config file.</div>
+ <div><b>No dependencies</b>Python 3.8 or newer, standard library only. Needs Linux and tmux.</div>
+ <div><b>Safe to re-run</b>Restore only types into panes it just created. A window that already exists is left alone.</div>
+ <div><b>One repo, many servers</b>Clone it, run <code>./install.sh</code>. Each server keeps its own state, never committed.</div>
+</div>
+</div></header>
+
+<main>
+<section class="band" id="setup"><div class="wrap">
+<h2>Set up a server with two commands</h2>
+<p>Clone the repo anywhere, then run the installer. It is idempotent: running it again changes nothing that is already set up.</p>
+<div class="code"><div class="codehead">shell</div><pre data-copy><code>git clone git@github.com:bryanzhou008/Session-Tracker.git ~/Session-Tracker
+cd ~/Session-Tracker &amp;&amp; ./install.sh
+session-tracker info        # which agents and data folders were found here</code></pre></div>
+<p><code>install.sh</code> does five things:</p>
+<ol>
+<li>Checks for Python 3.8+, tmux and Linux.</li>
+<li>Creates the state folder <code>state/&lt;hostname&gt;/</code> inside the repo, readable only by you (mode 0700). If it finds files from the older <code>tmux-restore</code> layout in the repo root, it moves them in.</li>
+<li>Saves your current crontab to <code>state/&lt;host&gt;/crontab.bak.&lt;time&gt;</code>, then installs one cron line tagged <code># session-tracker</code>. It replaces an earlier session-tracker line and the legacy <code>snapshot-daily.sh</code> line. Every other line stays as it was.</li>
+<li>Links <code>~/.local/bin/session-tracker</code> to the repo's script.</li>
+<li>Takes a first snapshot and builds the session index.</li>
+</ol>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Option</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>--schedule "17 4 * * *"</code></td><td class="w">Different cron schedule. Default <code>17 * * * *</code>: every hour at minute 17.</td></tr>
+<tr><td><code>--no-cron</code></td><td class="w">Do not touch the crontab.</td></tr>
+<tr><td><code>--no-link</code>, <code>--link-dir DIR</code></td><td class="w">Skip the symlink, or put it in another folder.</td></tr>
+<tr><td><code>--no-snapshot</code></td><td class="w">Skip the first snapshot.</td></tr>
+</tbody></table></div>
+<p>To update later, run <code>git pull</code>. The cron line calls the script inside the repo, so nothing else is needed unless <code>install.sh</code> itself changed.</p>
+</div></section>
+
+<section class="band" id="after-reboot"><div class="wrap">
+<h2>After a reboot, one command brings everything back</h2>
+<p>First look at what would happen, then do it. The dry run checks the live tmux server, so it reports the same skips a real run would make.</p>
+<div class="code"><div class="codehead">shell</div><pre data-copy><code>session-tracker restore --dry-run
+session-tracker restore</code></pre></div>
+<p>For every tmux session in the snapshot, restore creates the session at its saved size if it is missing. It adds each missing window, splits it into the saved panes and applies the saved layout. In each pane that ran an agent it types <code>cd &lt;folder&gt; &amp;&amp; &lt;resume command&gt;</code> and presses Enter. Launches are 1.5 seconds apart so the agents do not all start at once.</p>
+<div class="code"><div class="codehead">example: session-tracker restore --dry-run</div><pre><code>restoring from ~/Session-Tracker/state/box1/snapshot.json (taken 2026-12-07 15:17:02, host box1)  [dry run]
+
+# session paper
+  tmux new-session -d -s paper -n main -c /home/u/paper -x 211 -y 50 -P -F '#{window_index} #{pane_id}'
+  tmux set-option -w -t %dry1 automatic-rename off
+  tmux send-keys -t %dry1 -l 'cd /home/u/paper &amp;&amp; claude --model opus --resume 4f2a9c1e-5b7d-4e21-9a0c-2d8e6f1b3a47'
+  tmux send-keys -t %dry1 Enter
+  tmux new-window -d -t =paper:1 -n api -c /home/u/api -P -F '#{pane_id}'
+  tmux set-option -w -t %dry5 automatic-rename off
+  tmux split-window -d -t %dry5 -c /home/u/api -P -F '#{pane_id}'
+  tmux select-layout -t %dry5 '9f02,211x50,0,0{105x50,0,0,1,105x50,106,0,2}'
+  tmux send-keys -t %dry5 -l 'cd /home/u/api &amp;&amp; codex resume -m gpt-6 9c1e7a20-3d4b-4f6a-8e21-7b0c5d9e2f18'
+  tmux send-keys -t %dry5 Enter
+
+# session site (already running: existing windows are left alone)
+  - window 0 [site] exists, skipped
+  tmux new-window -d -t =site:1 -n preview -c /home/u/site -P -F '#{pane_id}'
+  tmux set-option -w -t %dry11 automatic-rename off
+  # site:1.0: no session id: opening the picker
+  tmux send-keys -t %dry11 -l 'cd /home/u/site &amp;&amp; codex resume'
+  tmux send-keys -t %dry11 Enter
+
+would create 3 windows / 4 panes, launched 3 agents (1 without a session id); 1 existing windows left alone.</code></pre></div>
+<p class="note">Example output. <code>%dry1</code> and similar stand in for the pane ids tmux would assign. The saved prompt <code>draft the intro</code> was dropped; <code>--model opus</code> was kept.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Restore option</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>-n</code>, <code>--dry-run</code></td><td class="w">Print the tmux commands. Creates and launches nothing.</td></tr>
+<tr><td><code>--from 2026-12-05</code></td><td class="w">Use the saved snapshot of that day from <code>history/</code>, or give a file path.</td></tr>
+<tr><td><code>--only paper thesis</code></td><td class="w">Restore only these tmux sessions.</td></tr>
+<tr><td><code>--skip scratch</code></td><td class="w">Restore everything except these sessions.</td></tr>
+<tr><td><code>--layout-only</code></td><td class="w">Create windows and panes, start no agents.</td></tr>
+</tbody></table></div>
+<p>The old habit <code>./restore.sh</code> still works; it calls <code>session-tracker restore</code> with the same options.</p>
+
+<h3 id="recorded">What a snapshot records</h3>
+<p>For each pane: tmux session name, window index and name, pane index, current folder, window layout string and size. If an agent runs in the pane: which agent, its full command line, its process id, its <strong>session id</strong>, how that id was found, the session's own folder, its title, and a non-default config home such as <code>CLAUDE_CONFIG_DIR</code> or <code>CODEX_HOME</code>. It also lists interactive agents running outside tmux, and saves the last 300 lines of every pane's screen for reference.</p>
+<p>It does not record running processes, tool calls in progress, shell history or environment variables. Panes without an agent come back as fresh shells in the right folder.</p>
+</div></section>
+
+<section class="band" id="agents"><div class="wrap">
+<h2>Six agents are built in, and each one is found a different way</h2>
+<p>To resume the right conversation, the tracker must map a running process to the session it is on. No two agents expose that the same way, so each has an adapter. <code>session-tracker status</code> shows, per pane, which rule found the id.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Agent</th><th>Running process → session id</th><th>Stored sessions</th><th>Resume command</th><th>Tested on a real install</th></tr></thead>
+<tbody>
+<tr><td>Claude Code</td><td class="w"><code>~/.claude/sessions/&lt;pid&gt;.json</code>, written by Claude itself. Exact.</td><td class="w"><code>~/.claude/projects/&lt;dir&gt;/&lt;id&gt;.jsonl</code></td><td class="w"><code>claude [flags] --resume &lt;id&gt;</code></td><td class="ok">Yes</td></tr>
+<tr><td>Codex</td><td class="w">Several clues, strongest first (below). A pane sitting on the resume picker is recorded as <code>picker</code>.</td><td class="w"><code>~/.codex/sessions/Y/M/D/rollout-…-&lt;id&gt;.jsonl</code>, names in <code>session_index.jsonl</code>, plus any <code>~/.codex-*</code> home</td><td class="w"><code>codex resume [flags] &lt;id&gt;</code></td><td class="ok">Yes</td></tr>
+<tr><td>Antigravity (<code>agy</code>)</td><td class="w">The process holds <code>~/.gemini/antigravity-cli/presence/&lt;id&gt;.lock</code> open. Exact.</td><td class="w"><code>conversations/&lt;id&gt;.db</code>, titles in <code>conversation_summaries.db</code></td><td class="w"><code>agy [flags] --conversation &lt;id&gt;</code></td><td class="ok">Yes</td></tr>
+<tr><td>opencode</td><td class="w"><code>-s &lt;id&gt;</code> on the command line. Otherwise a guess: the newest session in its folder updated since it started.</td><td class="w"><code>~/.local/share/opencode/opencode.db</code></td><td class="w"><code>opencode [flags] -s &lt;id&gt;</code></td><td class="ok">Yes</td></tr>
+<tr><td>Grok Build (xAI)</td><td class="w"><code>~/.grok/active_sessions.json</code> maps pid to session. Exact.</td><td class="w"><code>~/.grok/sessions/&lt;cwd&gt;/&lt;id&gt;/summary.json</code></td><td class="w"><code>grok [-m model] --resume &lt;id&gt;</code></td><td class="warn">Not yet: written from its source</td></tr>
+<tr><td>grok-cli (community)</td><td class="w"><code>-s &lt;id&gt;</code>, otherwise newest session in its folder (guess)</td><td class="w"><code>~/.grok/grok.db</code></td><td class="w"><code>grok [-m model] -s &lt;id&gt;</code></td><td class="warn">Not yet: written from its source</td></tr>
+<tr><td>Muse Code (Meta)</td><td class="w">A file open in its session folder, or <code>MUSE_SESSION_ID</code> in its MCP servers' environment</td><td class="w"><code>~/.local/share/muse/sessions/Y/M/D/&lt;id&gt;/session.jsonl</code> (layout reported by third-party tools)</td><td class="w"><code>muse resume &lt;id&gt;</code></td><td class="warn">Not yet: closed source</td></tr>
+<tr><td>Any other CLI</td><td class="w">An open file path or a command-line flag, described in <code>config.json</code></td><td class="w">A file glob</td><td class="w">A template such as <code>mycli --resume {id}</code></td><td>Up to you</td></tr>
+</tbody></table></div>
+
+<h3>Codex needs detective work</h3>
+<p>Codex now routes conversations through a background daemon, so the codex process in your pane no longer holds its conversation file open, and nothing on disk maps a process to its thread. The tracker tries these clues in order and records which one matched:</p>
+<ol class="ladder">
+<li><span>A conversation file is open inside the pane's own codex process tree (older Codex versions).</span><span class="tag">open-file</span></li>
+<li><span>The pane shows the <code>codex resume</code> picker. Recorded with no id; restore reopens the picker.</span><span class="tag">state: picker</span></li>
+<li><span><code>codex resume &lt;id&gt;</code> is on the command line and agrees with the thread name in Codex's status line.</span><span class="tag">argv+screen</span></li>
+<li><span>The status-line thread name (possibly cut short) plus the pane's folder match exactly one thread the daemon has open.</span><span class="tag">screen</span></li>
+<li><span>A command-line id the screen could not confirm, kept but flagged.</span><span class="tag">argv(unconfirmed)</span></li>
+<li><span>After all panes: the only open, unclaimed thread whose folder is this pane's folder.</span><span class="tag">daemon-cwd</span></li>
+</ol>
+<p>If none applies, the pane is recorded as <code>unresolved</code> and restore opens the Codex picker there.</p>
+</div></section>
+
+<section class="band" id="sessions"><div class="wrap">
+<h2>Every stored session is searchable, open in tmux or not</h2>
+<p>Each snapshot also scans every agent's session store and merges the result into <code>sessions.json</code>. Sessions whose files later disappear stay in the index marked <em>gone</em>, so you still know they existed, where, and what they were about. A scan of a few thousand stored sessions takes about a second.</p>
+<div class="code"><div class="codehead">shell</div><pre data-copy><code>session-tracker sessions                    # newest 40 interactive sessions
+session-tracker sessions -a codex --cwd     # Codex sessions under this folder
+session-tracker sessions -g "retry"         # text search in title, folder, id
+session-tracker resume 9c1e                 # print the command that resumes it
+session-tracker resume 9c1e -w              # open it in a new window of this tmux session</code></pre></div>
+<div class="code"><div class="codehead">example: session-tracker sessions</div><pre><code>2026-12-07T15:02  claude      4f2a9c1e-5b7d-4e21-9a0c-2d8e6f1b3a47  Tighten related-work section                        /home/u/paper [tmux paper:0.0]
+2026-12-07T14:40  codex       9c1e7a20-3d4b-4f6a-8e21-7b0c5d9e2f18  Fix flaky retry test                                /home/u/api [tmux paper:1.0]
+2026-12-06T22:11  opencode    ses_5d1f0c2a9ffeXk3Lq8Rt2Wn           Port CLI flags to the new parser                    /home/u/tools
+2026-12-05T09:30  antigravity 7b3d0e52-8a1f-4c39-b6d2-41e9f0a7c3d5  Landing page hero animation                         /home/u/site [tmux site:0.0]
+
+4 session(s). Resume one with: session-tracker resume &lt;id-prefix&gt;
+
+$ session-tracker resume 9c1e
+cd /home/u/api &amp;&amp; codex resume 9c1e7a20-3d4b-4f6a-8e21-7b0c5d9e2f18</code></pre></div>
+<p class="note">Example output. <code>[tmux s:w.p]</code> marks a session open in a pane in the last snapshot.</p>
+<p>By default the list hides sessions started by scripts (<code>codex exec</code>, Claude SDK runs), subagent threads, and sessions whose files are gone. <code>--all</code> shows them. A short id prefix that matches several sessions resolves to the single interactive one still on disk, if there is exactly one.</p>
+</div></section>
+
+<section class="band" id="commands"><div class="wrap">
+<h2>Commands</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>status [--json]</code></td><td class="w">What runs now: each pane, its agent, the session id and which rule found it, plus agents outside tmux. Writes nothing.</td></tr>
+<tr><td><code>snapshot [--force] [--cron] [--no-index]</code></td><td class="w">Record the above to <code>snapshot.json</code> and <code>history/</code>, save scrollback, update the session index. <code>--cron</code> prints one timestamped line for the log.</td></tr>
+<tr><td><code>restore [-n] [--from DATE|FILE] [--only S…] [--skip S…] [--layout-only]</code></td><td class="w">Rebuild tmux and resume the agents.</td></tr>
+<tr><td><code>sessions [-a AGENT…] [--cwd [DIR]] [-g TEXT] [--all] [-l N] [--cached] [--json]</code></td><td class="w">List stored sessions, newest first. Default limit 40; <code>-l 0</code> for all. <code>--cached</code> skips the rescan.</td></tr>
+<tr><td><code>resume ID-PREFIX [-w] [--name N]</code></td><td class="w">Print <code>cd … &amp;&amp; &lt;resume command&gt;</code>, or with <code>-w</code> run it in a new tmux window. Also accepts <code>agent:id</code>.</td></tr>
+<tr><td><code>history</code></td><td class="w">Saved snapshots with their pane and agent counts.</td></tr>
+<tr><td><code>info</code></td><td class="w">Repo, host, state folder, config file, tmux, and each agent's binary and data folders on this machine.</td></tr>
+</tbody></table></div>
+<p>Before a planned reboot, run <code>session-tracker snapshot</code> so the snapshot is current rather than up to an hour old.</p>
+</div></section>
+
+<section class="band" id="safety"><div class="wrap">
+<h2>Restore never types into a running agent</h2>
+<p>Each rule below fixes a real failure of the original restore script.</p>
+<div class="cols">
+<ul>
+<li><strong>Only new panes get keystrokes.</strong> A window index that already exists in a live session is reported as <em>exists, skipped</em> and left alone. Running restore twice, or into a session you are attached to, does nothing harmful.</li>
+<li><strong>Keys go to a pane's unique id</strong> (<code>%17</code>), never to a position like <code>paper:1.0</code> that could name a different pane.</li>
+<li><strong>Old prompts are not replayed.</strong> Saved flags such as <code>--model</code> and <code>--add-dir</code> are kept. Prompts, <code>--continue</code>, old <code>--resume</code> values and print or batch flags are dropped.</li>
+</ul>
+<ul>
+<li><strong>No id means a picker, never <code>--continue</code>.</strong> <code>--continue</code> could attach a second pane to a conversation already open elsewhere. Claude and Codex get their picker; for other agents the command is typed but not run, so you decide.</li>
+<li><strong>Snapshots are not overwritten by a half-empty server.</strong> The cron run skips when fewer than half the saved panes are live, as right after a reboot. <code>snapshot --force</code> overrides.</li>
+<li><strong>The dry run asks the live tmux server</strong>, so what it prints is what a real run would do.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band" id="files"><div class="wrap">
+<h2>Each server keeps its own state, outside git</h2>
+<p>The repo is public, and snapshots contain session ids, project paths and raw screen text. All of it lives in a git-ignored folder:</p>
+<div class="code"><div class="codehead">state/&lt;host&gt;/</div><pre><code>snapshot.json                       latest snapshot
+history/snapshot.YYYY-MM-DD.json    last snapshot of each day, 30 kept
+sessions.json                       session index: first_seen, last_seen, gone
+scrollback/&lt;session&gt;_&lt;window&gt;_&lt;pane&gt;.txt    last 300 lines per pane
+cron.log                            one or two lines per cron run
+crontab.bak.&lt;time&gt;                  crontab before each install.sh run</code></pre></div>
+<p>The hostname level keeps servers apart when the repo sits on a shared NFS home. Override the location with <code>$SESSION_TRACKER_STATE</code> or <code>state_dir</code> in the config.</p>
+<p>Configuration is optional. Copy <code>config.example.json</code> to <code>config.json</code> in the repo (git-ignored) or to <code>~/.config/session-tracker/config.json</code>. Common uses: another Codex or Claude home, turning an adapter off, or describing a new CLI. Every key is listed in <a href="#config">part 2</a>.</p>
+</div></section>
+
+<section class="band" id="limits"><div class="wrap">
+<h2>Limits to know</h2>
+<div class="callout"><strong>Claude Code deletes old transcripts.</strong> Transcripts not modified for <code>cleanupPeriodDays</code> (default 30) are removed by Claude itself and cannot be resumed. The index keeps their metadata. To keep them longer, set <code>"cleanupPeriodDays": 3650</code> in <code>~/.claude/settings.json</code>.</div>
+<ul>
+<li>A snapshot is only as fresh as the last cron run, hourly by default.</li>
+<li>Restore brings back conversations, not processes. A tool call, training job or dev server that was running is not restarted.</li>
+<li>Agents running outside tmux are recorded but not restored. Find them with <code>sessions</code> and use <code>resume</code>.</li>
+<li>Scrollback is saved for reference only; it is not replayed into the new pane.</li>
+<li>Codex detection uses its status-line text, and opencode and grok-cli detection without <code>-s</code> is a guess. Some panes may end up with no id; <code>status</code> shows which.</li>
+<li>Grok and Muse support has not yet been run against real installs.</li>
+<li>Linux only: process inspection reads <code>/proc</code>.</li>
+</ul>
+</div></section>
+</main>
+
+<div class="part2">
+<section class="band p2head" id="for-agents"><div class="wrap">
+<h2>Part 2: For coding agents that use, maintain or extend this repo</h2>
+<p>Read this whole part before changing code. It describes the code on <code>main</code> as of December 2026. If the code and this page disagree, the code is right; fix the page in the same commit.</p>
+</div></section>
+
+<section class="band" id="start"><div class="wrap">
+<h2>Start here</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Fact</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Language</td><td class="w">Python ≥ 3.8, standard library only (<code>argparse json sqlite3 subprocess re glob</code>). Every module starts with <code>from __future__ import annotations</code>; use <code>typing.Dict/List</code>, not built-in generics, in anything evaluated at runtime.</td></tr>
+<tr><td>Platform</td><td class="w">Linux (<code>/proc</code>). Developed against tmux 3.4 and Python 3.12. Uses <code>new-session -x -y</code>, exact targets <code>=name</code>, and <code>-P -F '#{pane_id}'</code>.</td></tr>
+<tr><td>Entry point</td><td class="w"><code>./session-tracker</code> → <code>sessiontracker.cli.main()</code>. Works through a symlink and from any folder. Appends <code>/usr/local/bin:/usr/bin:/bin</code> to <code>PATH</code> for cron.</td></tr>
+<tr><td>Tests</td><td class="w"><code>python3 -m unittest discover -s tests</code> (16 tests, no tmux or agents needed) and <code>tests/sandbox_restore.sh</code> (private tmux server, stub agents).</td></tr>
+<tr><td>Runtime state</td><td class="w"><code>state/&lt;short-hostname&gt;/</code>, git-ignored. Never commit it.</td></tr>
+<tr><td>Build</td><td class="w">None. This page is one self-contained file, <code>docs/index.html</code>.</td></tr>
+<tr><td>Git workflow</td><td class="w">The owner commits and pushes straight to <code>main</code>. No branches or pull requests unless asked.</td></tr>
+</tbody></table></div>
+<p>Reading order for a first visit: <code>sessiontracker/agents/base.py</code> (the interface), <code>snapshot.py</code>, <code>restore.py</code>, <code>agents/claude.py</code> (the simplest full adapter), then <code>agents/codex.py</code> (the hardest).</p>
+</div></section>
+
+<section class="band" id="rules"><div class="wrap">
+<h2>Rules that must hold</h2>
+<ol>
+<li><strong>Never commit runtime state or personal data.</strong> The repo is public. Snapshots hold session ids, project paths and titles; scrollback holds whatever was on screen. <code>.gitignore</code> covers <code>state/</code>, <code>config.json</code> and the legacy root files. Before each commit run <code>git status --short</code> and read the staged diff. Test fixtures use synthetic ids and paths such as <code>/home/u/proj</code>.</li>
+<li><strong>Never start a real agent from a test.</strong> Test restore only the way <code>tests/sandbox_restore.sh</code> does: a private server via <code>ST_TMUX_SOCKET</code>, pane shells started with <code>env -i … bash --norc --noprofile</code>, a <code>PATH</code> holding only stub binaries, and a check that every agent name resolves to a stub before restoring. An earlier ad-hoc test whose pane shells read <code>.bashrc</code> launched real duplicate <code>claude --resume</code> processes on live conversations. On a user's machine, <code>restore --dry-run</code> is always safe; a real <code>restore</code> runs only when the user asks.</li>
+<li><strong>Read agent data, never write it.</strong> SQLite is opened with <code>file:…?mode=ro</code> (<code>agents/util.py: sqlite_ro</code>). Antigravity's presence locks are detected through <code>/proc/&lt;pid&gt;/fd</code>, never by taking the lock.</li>
+<li><strong>Restore types only into panes it created</strong>, addresses them by <code>%id</code>, never emits <code>--continue</code>, and never replays positional arguments (they are prompts or paths).</li>
+<li><strong>One broken adapter must not break a snapshot.</strong> <code>snapshot.describe()</code> and <code>inventory.scan()</code> catch adapter exceptions and record them as <code>state: error</code> or an <code>error</code> entry. For an expected miss, an adapter returns <code>{"state": "unresolved"}</code> rather than raising.</li>
+<li><strong>Stay cron-safe.</strong> No reliance on an interactive shell, <code>PATH</code> or terminal. <code>--cron</code> output is one or two timestamped lines.</li>
+<li><strong>Keep the docs true.</strong> Behaviour changes update <code>README.md</code> (its tables) and this page in the same commit.</li>
+</ol>
+</div></section>
+
+<section class="band" id="map"><div class="wrap">
+<h2>Repository map</h2>
+<div class="code"><div class="codehead">tree</div><pre><code>session-tracker          entry point (python3 script)
+install.sh               per-machine setup: state dir, legacy migration, cron line, symlink, first snapshot
+restore.sh               legacy wrapper: exec session-tracker restore "$@"
+config.example.json      every config key, with examples
+README.md                short user guide (mirrors part 1)
+docs/index.html          this page
+sessiontracker/
+  cli.py                 argparse; one cmd_* function per command
+  config.py              DEFAULTS, config lookup, state_dir(), host()
+  snapshot.py            take(): panes → agent process → session id; save()/load(); FORMAT_VERSION = 2
+  restore.py             restore(): rebuild tmux and send resume commands; command_for()
+  inventory.py           scan() every adapter; update_index() merges into sessions.json
+  tmux.py                subprocess wrapper; honours ST_TMUX_SOCKET (tmux -L)
+  proc.py                /proc helpers: children cmdline environ cwd open_files start_time tty my_pids ancestors
+  agents/
+    base.py              Agent base class, Context (per-run cache), INTERPRETERS
+    __init__.py          BUILTIN order, load(cfg), by_name()
+    util.py              read_head(), read_tail(), sqlite_ro()
+    claude.py codex.py antigravity.py opencode.py grok.py muse.py
+    generic.py           adapters defined in config.json (custom_agents)
+tests/
+  test_agents.py         unit tests
+  sandbox_restore.sh     end-to-end restore test
+state/&lt;host&gt;/            runtime state (git-ignored)</code></pre></div>
+<p>Root files named <code>snapshot.py</code>, <code>snapshot-daily.sh</code>, <code>snapshot*.json</code>, <code>history/</code>, <code>scrollback/</code>, <code>cron.log</code> belong to the pre-2026-12 <code>tmux-restore</code> layout. They are git-ignored, and <code>install.sh</code> migrates or removes them.</p>
+</div></section>
+
+<section class="band" id="flow"><div class="wrap">
+<h2>How data flows</h2>
+<div class="lanes">
+ <div class="lane"><b>Snapshot<br><span class="small">cron, hourly</span></b><div class="stations"><span class="st">cli.cmd_snapshot</span><span class="to">→</span><span class="st">tmux.list_panes</span><span class="to">→</span><span class="st">find_agent (/proc tree)</span><span class="to">→</span><span class="st">adapter.live_session</span><span class="to">→</span><span class="st">adapter.finalize</span><span class="to">→</span><span class="st out">snapshot.json, history/, scrollback/</span></div></div>
+ <div class="lane"><b>Index<br><span class="small">same run</span></b><div class="stations"><span class="st">inventory.scan</span><span class="to">→</span><span class="st">adapter.inventory</span><span class="to">→</span><span class="st">inventory.update_index</span><span class="to">→</span><span class="st out">sessions.json</span></div></div>
+ <div class="lane"><b>Restore<br><span class="small">by hand</span></b><div class="stations"><span class="st">snapshot.json</span><span class="to">→</span><span class="st">restore.restore</span><span class="to">→</span><span class="st">command_for</span><span class="to">→</span><span class="st">adapter.resume_cmd</span><span class="to">→</span><span class="st out">tmux new-session / split-window / send-keys</span></div></div>
+</div>
+<h3>Snapshot, in detail</h3>
+<ol>
+<li><code>cmd_snapshot</code> lists live panes. No tmux server or no panes: log <em>skip</em>, leave <code>snapshot.json</code> untouched. If <code>partial_guard</code> is on, <code>--force</code> is absent and <code>live × 2 &lt; saved</code>, log <em>skip</em> too.</li>
+<li><code>snapshot.take()</code> reads every pane via <code>tmux list-panes -a -F</code> with ten tab-separated fields (<code>tmux.FIELDS</code>) and captures its screen with <code>capture-pane -p -J -S -300</code>.</li>
+<li><code>find_agent(pane_pid)</code> walks <code>/proc/&lt;pid&gt;/task/&lt;pid&gt;/children</code> depth-first, at most four levels down, and returns the first, top-most process any adapter <code>matches()</code>. Adapters are tried in <code>BUILTIN</code> order (Claude, Codex, Antigravity, opencode, Grok, Muse), then custom ones.</li>
+<li><code>describe()</code> calls <code>live_session(pid, argv, ctx, pane={"cwd", "screen"})</code> and maps its keys into the entry: <code>title → session_title</code>, <code>home → agent_home</code>.</li>
+<li>Agents outside tmux: every process of the current user that matches an adapter and <code>is_interactive()</code>, whose ancestors include no pane pid and no other agent process. These get <code>pane=None</code> and extra <code>cwd</code>, <code>tty</code>, <code>started</code>.</li>
+<li>Each adapter with a <code>finalize(entries, ctx)</code> method gets one pass over panes and outside agents together, to resolve conflicts across panes.</li>
+<li>Scrollback goes to <code>scrollback/&lt;session&gt;_&lt;window&gt;_&lt;pane&gt;.txt</code>; files of panes that no longer exist are deleted.</li>
+<li><code>save()</code> writes <code>snapshot.json.tmp</code> and <code>os.replace</code>s it. The file is copied to <code>history/snapshot.&lt;YYYY-MM-DD&gt;.json</code>, so the last run of a day wins, and history beyond <code>keep_history</code> is deleted, oldest first.</li>
+<li>Unless <code>--no-index</code>: <code>inventory.scan()</code> then <code>update_index()</code>.</li>
+</ol>
+<p><code>Context</code> is a per-run cache shared by all adapters. <code>ctx.memo(key, fn)</code> runs <code>fn</code> once per run; <code>ctx.all_open_files()</code> reads <code>/proc/*/fd</code> of all the user's processes once. Use it for anything that scans disk or <code>/proc</code>. A snapshot of about 40 panes takes roughly 0.35 s.</p>
+</div></section>
+
+<section class="band" id="formats"><div class="wrap">
+<h2>File formats</h2>
+<h3>snapshot.json (version 2)</h3>
+<div class="code"><div class="codehead">shape</div><pre><code>{"version": 2, "host": "box1", "taken": "2026-12-07 15:17:02",   // local time
+ "panes": [ {…pane entry…}, … ],
+ "outside_tmux": [ {…agent entry + cwd, tty, started…}, … ]}</code></pre></div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Pane field</th><th>Type</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>session</code>, <code>window_name</code></td><td>str</td><td class="w">tmux session name and window name</td></tr>
+<tr><td><code>window</code>, <code>pane</code></td><td>int</td><td class="w">window index and pane index</td></tr>
+<tr><td><code>cwd</code></td><td>str</td><td class="w"><code>pane_current_path</code></td></tr>
+<tr><td><code>layout</code></td><td>str</td><td class="w">tmux <code>window_layout</code>, same for every pane of a window. Restore takes the window size from it.</td></tr>
+<tr><td><code>size</code></td><td>[w, h]</td><td class="w">window size, informational</td></tr>
+<tr><td><code>agent</code></td><td>str</td><td class="w">adapter name; absent for a plain shell. Every field below exists only when <code>agent</code> does.</td></tr>
+<tr><td><code>argv</code>, <code>pid</code></td><td>list, int</td><td class="w">command line and pid of the agent process</td></tr>
+<tr><td><code>session_id</code></td><td>str | null</td><td class="w">the conversation to resume</td></tr>
+<tr><td><code>id_source</code></td><td>str | null</td><td class="w">which rule found it (table below)</td></tr>
+<tr><td><code>session_cwd</code></td><td>str</td><td class="w">the session's own folder; restore <code>cd</code>s here before the pane's folder</td></tr>
+<tr><td><code>session_title</code></td><td>str</td><td class="w">agent's title for the session</td></tr>
+<tr><td><code>agent_home</code></td><td>str</td><td class="w">non-default <code>CLAUDE_CONFIG_DIR</code> or <code>CODEX_HOME</code>; becomes an env prefix on resume</td></tr>
+<tr><td><code>state</code></td><td>str</td><td class="w"><code>picker</code>, <code>unresolved</code> or <code>error</code>, when there is no id</td></tr>
+<tr><td><code>variant</code></td><td>str</td><td class="w">Grok only: <code>build</code> or <code>cli</code></td></tr>
+<tr><td><code>error</code></td><td>str</td><td class="w">adapter exception text, with <code>state: error</code></td></tr>
+</tbody></table></div>
+<div class="scroll"><table class="stack">
+<thead><tr><th><code>id_source</code></th><th>Agents</th><th>Evidence</th><th>Trust</th></tr></thead>
+<tbody>
+<tr><td><code>pid-file</code></td><td>claude</td><td class="w"><code>&lt;home&gt;/sessions/&lt;pid&gt;.json</code> written by the process</td><td class="ok">exact</td></tr>
+<tr><td><code>presence-lock</code></td><td>antigravity</td><td class="w">fd on <code>presence/&lt;id&gt;.lock</code> in the process tree</td><td class="ok">exact</td></tr>
+<tr><td><code>active-sessions</code></td><td>grok (build)</td><td class="w">pid in <code>active_sessions.json</code> belongs to the process tree</td><td class="ok">exact</td></tr>
+<tr><td><code>open-file</code></td><td>codex (older), muse, custom</td><td class="w">an open file whose path contains the id</td><td class="ok">exact</td></tr>
+<tr><td><code>child-env</code></td><td>muse</td><td class="w"><code>MUSE_SESSION_ID</code> in a child process</td><td class="ok">exact</td></tr>
+<tr><td><code>argv+screen</code>, <code>screen</code></td><td>codex</td><td class="w">status-line thread name confirms argv, or matches one thread by name and cwd</td><td>high</td></tr>
+<tr><td><code>argv</code></td><td>all</td><td class="w">id on the command line; stale if the user switched sessions inside the agent</td><td>medium</td></tr>
+<tr><td><code>daemon-cwd</code></td><td>codex</td><td class="w">the only unclaimed daemon-held thread in the pane's cwd</td><td>medium</td></tr>
+<tr><td><code>argv(unconfirmed)</code></td><td>codex</td><td class="w">argv id, but the screen showed a different name</td><td class="warn">low</td></tr>
+<tr><td><code>db-heuristic</code></td><td>opencode, grok-cli</td><td class="w">newest top-level session in cwd updated since the process started</td><td class="warn">guess</td></tr>
+</tbody></table></div>
+<p>Older formats still restore. Version 1 snapshots from <code>tmux-restore</code> are <code>{"taken", "panes"}</code> with <code>claude_cwd</code> and <code>claude_name</code> instead of <code>session_cwd</code> and <code>session_title</code>; <code>restore.command_for</code> reads <code>session_cwd or claude_cwd or cwd</code>. Keep readers tolerant; bump <code>FORMAT_VERSION</code> only for a change old readers would misread.</p>
+
+<h3>sessions.json</h3>
+<div class="code"><div class="codehead">shape</div><pre><code>{"updated": "2026-12-07 15:17:03",
+ "sessions": {
+  "codex:9c1e7a20-…": {"agent": "codex", "id": "9c1e7a20-…", "kind": "interactive",
+     "cwd": "/home/u/api", "title": "Fix flaky retry test",
+     "created": "2026-12-01T10:12:44.120Z", "updated": "2026-12-07T14:40:09",
+     "path": "…/rollout-…-9c1e7a20-….jsonl", "size": 381220,
+     "first_seen": "2026-12-01 11:17:02", "last_seen": "2026-12-07 15:17:03"},
+  "claude:5b6c…": {…, "gone": true, "gone_since": "2026-12-07 01:17:02"}}}</code></pre></div>
+<ul>
+<li>Key is <code>agent:id</code>. <code>None</code> values are dropped. <code>home</code> appears only for a non-default home, <code>variant</code> only for Grok.</li>
+<li><code>kind</code>: <code>interactive</code>, <code>exec</code> (Codex <code>exec</code>), <code>subagent</code>, or Claude's entrypoint name when it is not the CLI (for example <code>sdk-cli</code>).</li>
+<li>Each scan rewrites an entry it finds and keeps <code>first_seen</code>. An entry it does not find is marked <code>gone</code>, but only for agents that returned at least one session and no error in that scan. An adapter crash therefore never marks sessions gone.</li>
+<li><code>created</code> is whatever the agent stores (often UTC ISO); <code>updated</code> is file mtime in local time. Compare them with care.</li>
+</ul>
+<h3>Other files</h3>
+<p><code>cron.log</code> lines: <code>&lt;date time&gt; ok: N panes (was M), A agents, K without a session id (picker)</code>, or <code>skip: …</code>, then <code>index: N sessions on disk across K agents</code>. History files are full snapshots. The installed cron line is <code>&lt;schedule&gt; &lt;repo&gt;/session-tracker snapshot --cron &gt;&gt; &lt;state&gt;/cron.log 2&gt;&amp;1 # session-tracker</code>.</p>
+</div></section>
+
+<section class="band" id="config"><div class="wrap">
+<h2>Configuration and environment</h2>
+<p>Lookup order for the config file: <code>$SESSION_TRACKER_CONFIG</code>, then <code>&lt;repo&gt;/config.json</code>, then <code>~/.config/session-tracker/config.json</code>. The first that exists is used. An empty file means defaults; invalid JSON exits with the parse error.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>state_dir</code></td><td><code>&lt;repo&gt;/state/&lt;host&gt;</code></td><td class="w">state folder; <code>$SESSION_TRACKER_STATE</code> wins over it</td></tr>
+<tr><td><code>keep_history</code></td><td>30</td><td class="w">dated snapshots kept</td></tr>
+<tr><td><code>scrollback_lines</code></td><td>300</td><td class="w">lines saved per pane</td></tr>
+<tr><td><code>stagger_seconds</code></td><td>1.5</td><td class="w">pause after each agent launch during restore</td></tr>
+<tr><td><code>partial_guard</code></td><td>true</td><td class="w">skip a snapshot with fewer than half the saved panes</td></tr>
+<tr><td><code>agents.&lt;name&gt;.enabled</code></td><td>true</td><td class="w">turn a built-in adapter off</td></tr>
+<tr><td><code>agents.&lt;name&gt;.exe_names</code>, <code>.script_markers</code></td><td>[]</td><td class="w">extra process names or script-path substrings to match</td></tr>
+<tr><td><code>agents.claude.home</code>, <code>.extra_homes</code></td><td><code>~/.claude</code>, []</td><td class="w">where to look for pid files and transcripts</td></tr>
+<tr><td><code>agents.codex.home</code>, <code>.extra_homes</code>, <code>.autodetect_homes</code></td><td><code>~/.codex</code>, [], true</td><td class="w">autodetect adds every <code>~/.codex-*</code> folder that has <code>sessions/</code></td></tr>
+<tr><td><code>agents.antigravity.home</code></td><td><code>~/.gemini/antigravity-cli</code></td><td class="w"></td></tr>
+<tr><td><code>agents.opencode.db</code></td><td><code>$XDG_DATA_HOME/opencode/opencode.db</code></td><td class="w"></td></tr>
+<tr><td><code>agents.grok.home</code></td><td><code>$GROK_HOME</code> or <code>~/.grok</code></td><td class="w"></td></tr>
+<tr><td><code>agents.muse.data_dir</code>, <code>.sessions_glob</code></td><td><code>$XDG_DATA_HOME/muse</code></td><td class="w">override when a real install differs from the assumed layout</td></tr>
+<tr><td><code>custom_agents</code></td><td>[]</td><td class="w">list of config-defined adapters (<a href="#recipes">recipes</a>)</td></tr>
+</tbody></table></div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Environment variable</th><th>Read from</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>SESSION_TRACKER_CONFIG</code></td><td>tracker</td><td class="w">config file path</td></tr>
+<tr><td><code>SESSION_TRACKER_STATE</code></td><td>tracker</td><td class="w">state folder</td></tr>
+<tr><td><code>ST_TMUX_SOCKET</code></td><td>tracker</td><td class="w">every tmux call becomes <code>tmux -L &lt;name&gt;</code>; for tests</td></tr>
+<tr><td><code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code></td><td>each agent process's <code>/proc/&lt;pid&gt;/environ</code></td><td class="w">recorded as <code>agent_home</code>, replayed as an env prefix on resume</td></tr>
+<tr><td><code>XDG_DATA_HOME</code>, <code>GROK_HOME</code></td><td>tracker</td><td class="w">opencode database, Muse data, Grok home</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="adapters"><div class="wrap">
+<h2>The adapter interface</h2>
+<p>An adapter answers four questions for one CLI: is this process that agent; which session is it on; what command resumes it; which sessions are stored on disk. Subclass <code>sessiontracker.agents.base.Agent</code>. The constructor receives <code>config["agents"][name]</code> as <code>self.cfg</code>.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Member</th><th>Contract</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td class="w">Unique id. Used in snapshots, the index, config and <code>-a</code> filters. Never rename one that has shipped.</td></tr>
+<tr><td><code>exe_names</code>, <code>exe_prefixes</code></td><td class="w">Basenames of <code>argv[0]</code>, or prefixes for versioned binaries (<code>muse-bin-</code>).</td></tr>
+<tr><td><code>script_markers</code></td><td class="w">Substrings of the script path when <code>argv[0]</code> is an interpreter: <code>node nodejs bun deno python python3 npx pnpm bunx uv uvx</code>, or any <code>python3.*</code> or <code>node*</code>. The script's basename is also checked against <code>exe_names</code>.</td></tr>
+<tr><td><code>exe_path_markers</code></td><td class="w">Substrings of <code>readlink /proc/&lt;pid&gt;/exe</code>, for generic names such as Grok Build's <code>agent</code> alias.</td></tr>
+<tr><td><code>batch_subcommands</code>, <code>batch_flags</code></td><td class="w">Mark non-interactive runs (<code>codex exec</code>, <code>claude -p</code>). <code>is_interactive()</code> uses them to keep scripts and daemons out of <code>outside_tmux</code>.</td></tr>
+<tr><td><code>value_flags</code>, <code>drop_flags</code>, <code>drop_optional_value</code>, <code>drop_with_value</code>, <code>unknown_flag_takes_value</code>, <code>allowlist_only</code>, <code>keep_bool_flags</code></td><td class="w">Drive <code>keep_flags()</code>, which filters a saved command line down to flags that are safe to replay.</td></tr>
+<tr><td><code>has_picker</code></td><td class="w">True only if running <code>resume_cmd</code> without an id opens a session picker. Restore then presses Enter. If the command without an id would start a new session, leave it False: the command is typed, not run.</td></tr>
+<tr><td><code>live_session(pid, argv, ctx, pane)</code></td><td class="w">Returns a dict with any of <code>session_id id_source session_cwd title home state variant</code>. <code>pane</code> is <code>{"cwd", "screen"}</code>, or <code>None</code> outside tmux. Try the strongest evidence first. With no id, return <code>{"state": "unresolved"}</code>.</td></tr>
+<tr><td><code>finalize(entries, ctx)</code></td><td class="w">Optional. One pass over all entries after detection, mutating them in place. Codex hands out unclaimed threads; opencode drops guesses that two panes share.</td></tr>
+<tr><td><code>resume_cmd(entry)</code></td><td class="w">Shell command, without <code>cd</code>, for a snapshot entry. Must handle <code>session_id = None</code> and never fall back to "continue the latest". Quote with <code>self.join()</code>.</td></tr>
+<tr><td><code>resume_for(sess)</code></td><td class="w">Same for an index entry (used by <code>resume</code>).</td></tr>
+<tr><td><code>inventory(ctx)</code></td><td class="w">Yields dicts with <code>agent id kind cwd title created updated path size home</code>. Read-only, and cached through <code>ctx.memo</code>.</td></tr>
+</tbody></table></div>
+<h3>How <code>keep_flags()</code> filters a saved command line</h3>
+<ul>
+<li>A bare positional (no leading <code>-</code>, or <code>-</code> itself) is dropped: it is a prompt or a path.</li>
+<li><code>drop_flags</code>: dropped. <code>drop_with_value</code>: dropped with the next token (unless written <code>--flag=value</code>). <code>drop_optional_value</code>: dropped, with the next token only if that token is not a flag.</li>
+<li><code>value_flags</code>: kept with their value.</li>
+<li>Unknown flags are kept. The bare token after one is kept too only if <code>unknown_flag_takes_value</code> is set; otherwise it counts as a positional and is dropped.</li>
+<li><code>allowlist_only</code>: keep nothing but <code>value_flags</code> (with value) and <code>keep_bool_flags</code>. Use it when the CLI's flag set is not known well (Grok, Muse).</li>
+<li>Claude overrides it to keep every value after variadic flags such as <code>--add-dir a b</code>.</li>
+</ul>
+</div></section>
+
+<section class="band" id="internals"><div class="wrap">
+<h2>Adapter internals, agent by agent</h2>
+<h3>Claude Code, <code>agents/claude.py</code></h3>
+<ul>
+<li>Home: <code>CLAUDE_CONFIG_DIR</code> from the process environment, else <code>~/.claude</code>. Live: <code>&lt;home&gt;/sessions/&lt;pid&gt;.json</code> gives <code>sessionId</code>, <code>cwd</code>, <code>name</code>; its <code>pid</code> must equal the process. Fallback for older builds: <code>-r</code>, <code>--resume</code> or <code>--session-id</code> in argv.</li>
+<li>Inventory: <code>&lt;home&gt;/projects/*/*.jsonl</code>. The first 256 KiB give <code>cwd</code>, <code>timestamp</code> and <code>entrypoint</code>; the last 1 MiB gives the newest <code>custom-title</code>, <code>ai-title</code> or <code>summary</code> record.</li>
+<li>Resume: <code>[CLAUDE_CONFIG_DIR=…] claude &lt;kept flags&gt; --resume &lt;id&gt;</code>; with no id, <code>claude --resume</code> (picker).</li>
+<li>Claude prunes transcripts after <code>cleanupPeriodDays</code> (default 30). Expect entries to turn <code>gone</code>.</li>
+</ul>
+<h3>Codex, <code>agents/codex.py</code></h3>
+<ul>
+<li>Homes: <code>CODEX_HOME</code> from the process, else <code>~/.codex</code>, plus <code>extra_homes</code> and autodetected <code>~/.codex-*</code>. Rollouts: <code>sessions/YYYY/MM/DD/rollout-&lt;ts&gt;-&lt;uuid&gt;.jsonl</code>, found with one <code>os.walk</code> per home per run. Names: <code>session_index.jsonl</code>, later lines win (renames).</li>
+<li><code>meta()</code> parses the first line (<code>session_meta</code>). It can be longer than 64 KiB because it embeds instructions, so a regex fallback extracts <code>cwd</code>, <code>timestamp</code> and <code>source</code>. <code>kind</code>: source is a dict → <code>subagent</code>; <code>"exec"</code> → <code>exec</code>; else <code>interactive</code>.</li>
+<li><code>read_screen()</code> looks at the last 15 non-empty screen lines. Picker: both <code>enter resume</code> and <code>esc new</code> present. Status line: <code>STATUS_RE = ^\s*(\S.*?) · (/\S*?) · ?(.*?)\s*$</code>, which is model · cwd · thread name. A trailing <code>…</code> is stripped and the name is matched as a prefix.</li>
+<li>Evidence order is in <a href="#agents">part 1</a>. "Threads the daemon holds open" comes from <code>open_threads()</code>: rollout paths in any of the user's processes' fds.</li>
+<li>Resume: the first positional (subcommand or prompt) is dropped, then <code>[CODEX_HOME=…] codex resume &lt;kept flags&gt; [id]</code>. <code>unknown_flag_takes_value = False</code> because Codex has many boolean flags.</li>
+<li>Fragile point: Codex TUI text. If a Codex release changes the status line or picker hints, the screen rules quietly stop matching. Update <code>STATUS_RE</code> or <code>PICKER_MARKERS</code> and the <code>CodexScreen</code> tests with a sanitized real capture.</li>
+</ul>
+<h3>Antigravity, <code>agents/antigravity.py</code></h3>
+<ul>
+<li>Home <code>~/.gemini/antigravity-cli</code>. Live: an fd in the process tree on <code>presence/&lt;uuid&gt;.lock</code>. Fallback: <code>--conversation</code>, <code>-r</code> or <code>--resume</code> in argv.</li>
+<li><code>conversation_summaries.db</code>, table <code>conversation_summaries</code>: <code>conversation_id title workspace_uris</code> (JSON list of <code>file://</code> URIs; the first is the cwd), <code>last_modified_time</code>, and <code>parent_conversation_id</code>, which makes the kind <code>subagent</code>.</li>
+<li>Inventory is <code>conversations/*.db</code> plus summaries without a db file (<code>path: null</code>). Go-style flags, so <code>unknown_flag_takes_value = False</code>.</li>
+</ul>
+<h3>opencode, <code>agents/opencode.py</code></h3>
+<ul>
+<li>Database <code>$XDG_DATA_HOME/opencode/opencode.db</code>, table <code>session</code>: <code>id directory title parent_id time_created time_updated time_archived</code>, times in milliseconds. Archived rows are skipped; <code>parent_id</code> makes the kind <code>subagent</code>.</li>
+<li>Live: <code>-s</code> or <code>--session</code> in argv, else <code>db-heuristic</code>. <code>finalize</code> clears a guess that two processes share.</li>
+</ul>
+<h3>Grok, <code>agents/grok.py</code> (unverified)</h3>
+<ul>
+<li>Two different CLIs install as <code>grok</code> and share <code>~/.grok</code>. <code>variant()</code> returns <code>build</code> if <code>/proc/&lt;pid&gt;/exe</code> is under <code>~/.grok/downloads/</code>, <code>cli</code> if <code>grok.db</code> exists and <code>sessions/</code> does not, else <code>build</code>.</li>
+<li>Grok Build: <code>active_sessions.json</code> is a list of <code>{session_id, pid, cwd, opened_at}</code>, and <code>sessions/&lt;urlencoded cwd&gt;/&lt;id&gt;/summary.json</code> holds <code>info.id</code>, <code>info.cwd</code>, <code>generated_title</code>, <code>created_at</code>, <code>updated_at</code>, <code>parent_session_id</code>. Resume with <code>--resume</code>. In Grok Build, <code>-s</code> <em>creates</em> a session: never use it to resume there.</li>
+<li>grok-cli: <code>grok.db</code>, table <code>sessions(id, title, cwd_at_start, cwd_last, created_at, updated_at)</code>; resume with <code>-s</code>. Timestamps may be ISO strings or epoch seconds or ms; <code>_epoch()</code> and <code>_ts()</code> normalize them.</li>
+<li><code>allowlist_only</code> with <code>-m</code>/<code>--model</code>: replays the model and nothing else.</li>
+</ul>
+<h3>Muse Code, <code>agents/muse.py</code> (unverified)</h3>
+<ul>
+<li>The <code>muse</code> launcher execs <code>muse-bin-&lt;version&gt;</code>, matched with <code>exe_prefixes</code>. Resume <code>muse resume &lt;id&gt;</code> is documented by Meta and scoped to the workspace, so the <code>cd</code> before it matters.</li>
+<li>Data layout comes from third-party tools: <code>$XDG_DATA_HOME/muse/sessions/YYYY/MM/DD/&lt;uuid&gt;/session.jsonl</code>. Parsing is lenient: the id is the folder name, and <code>workspace_root</code> or <code>cwd</code> and the session name are found by key anywhere in a record.</li>
+<li>Live: an open file under a session folder, then <code>MUSE_SESSION_ID</code> in a child's environment, then <code>resume &lt;id&gt;</code> in argv.</li>
+</ul>
+<h3>Custom agents, <code>agents/generic.py</code></h3>
+<p>Built from a <code>custom_agents</code> entry. Live session: <code>live_file_regex</code> on open files (group 1 is the id), else <code>id_flags</code> in argv. Resume: the <code>resume</code> template with <code>{id}</code>, or <code>resume_no_id</code>, or the bare binary. Inventory: <code>sessions_glob</code> with <code>sessions_id_regex</code>, and an optional <code>cwd_json_key</code> read from the file's first JSON lines.</p>
+</div></section>
+
+<section class="band" id="restore-steps"><div class="wrap">
+<h2>Restore, step by step</h2>
+<ol>
+<li>Filter panes by <code>--only</code> and <code>--skip</code>, then group them as session → window → panes, sorted by session, window, pane.</li>
+<li>Per session: <code>has-session -t =name</code>. If it is live, read its window indices.</li>
+<li>Per window: if the index is taken, print <em>exists, skipped</em> and count it. If the session is not live, <code>new-session -d -s S -n NAME -c CWD -x W -y H -P -F '#{window_index} #{pane_id}'</code>, with W×H parsed from the layout string (default 200×50). If tmux's <code>base-index</code> gave a different index, <code>move-window</code> it. In a live session, <code>new-window -d -t =S:W</code>.</li>
+<li><code>set-option -w automatic-rename off</code>, so the saved window name stays.</li>
+<li>Extra panes: <code>split-window -d -t &lt;last pane id&gt; -c CWD</code> for each, then <code>select-layout &lt;saved layout&gt;</code>, which restores the exact geometry.</li>
+<li>Unless <code>--layout-only</code>, each pane gets <code>command_for()</code>: <code>cd &lt;session_cwd | claude_cwd | cwd, or ~ if missing&gt; &amp;&amp; &lt;resume_cmd&gt;</code>, sent with <code>send-keys -l</code> (literal). Enter follows when there is an id or the adapter has a picker. Each launch is followed by <code>stagger_seconds</code> of sleep.</li>
+<li>If a tmux command fails, <code>Runner</code> prints <code>! &lt;stderr&gt;</code>. A failed <code>new-session</code> abandons that session, a failed <code>new-window</code> skips the window, and a failed split stops further splits in that window.</li>
+</ol>
+<p>In dry-run mode <code>Runner</code> prints each command and returns placeholder pane ids <code>%dryN</code>. Live-state checks (<code>has-session</code>, <code>list-windows</code>) still run, read-only.</p>
+<h3>CLI and install internals</h3>
+<ul>
+<li><code>resume</code>: match on id prefix or exact <code>agent:id</code> in the cached index. If nothing matches, rescan and retry. When several match, keep the single interactive, not-gone one if there is exactly one; otherwise print the matches and exit 1. <code>-w</code> runs <code>new-window -n &lt;title[:20]&gt; -c &lt;cwd&gt;</code> in the current tmux session and sends the command.</li>
+<li><code>sessions</code> rescans unless <code>--cached</code>. Filters apply in this order: interactive and not gone (unless <code>--all</code>), <code>-a</code>, <code>--cwd</code> prefix, <code>-g</code> substring on the whole JSON entry, then sort by <code>updated</code> and limit.</li>
+<li><code>restore</code> with no <code>--from</code>: if the state folder has no snapshot but a legacy <code>&lt;repo&gt;/snapshot.json</code> exists, it uses that and says so. A snapshot from another host prints a note.</li>
+<li><code>install.sh</code> migrates legacy files only when the state folder has no <code>snapshot.json</code> yet. When rewriting the crontab it drops lines containing the <code># session-tracker</code> marker or <code>/snapshot-daily.sh</code>, and the old <code># Daily tmux layout…</code> comment. It deletes the legacy <code>snapshot-daily.sh</code> and <code>snapshot.py</code> only after the new crontab no longer references them. Any crontab change on a user's machine needs the user's consent.</li>
+</ul>
+</div></section>
+
+<section class="band" id="tests"><div class="wrap">
+<h2>Testing</h2>
+<div class="code"><div class="codehead">shell</div><pre data-copy><code>python3 -m unittest discover -s tests     # unit tests, under a second
+tests/sandbox_restore.sh                  # end-to-end restore, about 5 s, prints PASS or FAIL</code></pre></div>
+<p><strong>Unit tests</strong> (<code>tests/test_agents.py</code>) cover process matching for every adapter (interpreter scripts, versioned binaries, negatives) and batch versus interactive detection. They check the resume command each adapter builds: prompt dropping, flag keeping, variadic flags, custom homes, Grok variants. They also cover Codex status-line, picker and argv parsing, and the index's <code>gone</code> marking, including adapter errors.</p>
+<p><strong>The sandbox test</strong> (<code>tests/sandbox_restore.sh</code>) starts a private tmux server <code>st-test-$$</code>. Its pane shells have no rc files and a <code>PATH</code> of six stubs that log their arguments and sleep. It refuses to run unless all six names resolve to stubs inside a pane. With a synthetic snapshot it asserts that:</p>
+<ul>
+<li>the dry run launches nothing and reports the skip;</li>
+<li>exactly four agents launch, with the expected command lines;</li>
+<li>the unresolved Grok pane is typed, not run;</li>
+<li>two pre-existing windows are left untouched (their screens are compared before and after);</li>
+<li>a three-pane window has its panes in order and a missing window is added to a live session;</li>
+<li>a second restore launches nothing.</li>
+</ul>
+<p>The server and its socket file are removed on exit. If you add an adapter, add its stub name to <code>AGENTS</code> and update the hard-coded count <code>-eq 6</code>.</p>
+<p><strong>Safe checks on a real machine:</strong> <code>status</code>, <code>status --json</code>, <code>info</code>, <code>sessions --all --json</code>, <code>restore --dry-run</code>, <code>history</code>. <code>snapshot</code> writes only to the state folder. Not without the user's consent: <code>restore</code> without <code>-n</code>, <code>install.sh</code> (it edits the crontab), anything that kills or sends keys to existing panes.</p>
+</div></section>
+
+<section class="band" id="recipes"><div class="wrap">
+<h2>Recipes</h2>
+<h3>Add an agent without code</h3>
+<div class="code"><div class="codehead">config.json</div><pre data-copy><code>{"custom_agents": [{
+  "name": "mycli",
+  "exe_names": ["mycli"],
+  "resume": "mycli --resume {id}",
+  "resume_no_id": "mycli",
+  "id_flags": ["--resume", "-r"],
+  "live_file_regex": "/\\.mycli/sessions/([0-9a-f-]+)\\.jsonl$",
+  "sessions_glob": "~/.mycli/sessions/*.jsonl",
+  "sessions_id_regex": "([0-9a-f-]+)\\.jsonl$",
+  "cwd_json_key": "cwd"
+}]}</code></pre></div>
+<h3>Add a built-in adapter</h3>
+<ol>
+<li>Create <code>sessiontracker/agents/&lt;name&gt;.py</code> with a subclass of <code>Agent</code>. Its module docstring states the on-disk layout, how a live session is found, the resume command, and what was verified on a real install.</li>
+<li>Set <code>name</code>, the matching attributes, the batch sets, and either the flag sets or <code>allowlist_only</code>.</li>
+<li>Implement <code>live_session</code> (strongest evidence first, always set <code>id_source</code>), <code>resume_cmd</code> (works without an id), <code>resume_for</code> and <code>inventory</code>. Read only; cache with <code>ctx.memo</code>. Add <code>finalize</code> if two panes can claim the same session.</li>
+<li>Set <code>has_picker</code> correctly (see the interface table).</li>
+<li>Add the class to <code>BUILTIN</code> in <code>agents/__init__.py</code>. Order matters: the first adapter that matches a process wins.</li>
+<li>Add unit tests for matching and resume commands, and a stub to the sandbox test.</li>
+<li>Update the README tables, <code>config.example.json</code>, and both parts of this page.</li>
+<li>On a machine that has the agent: <code>info</code>, <code>status</code>, <code>sessions -a &lt;name&gt; --all</code>, <code>restore --dry-run</code>.</li>
+</ol>
+<h3>Verify Grok or Muse on a machine that has it</h3>
+<ol>
+<li><code>session-tracker info</code>: the binary and data folder should be listed.</li>
+<li>Start the agent in a scratch tmux pane and send one message. <code>session-tracker status</code> should show an id with <code>active-sessions</code> (Grok Build), <code>open-file</code> or <code>child-env</code> (Muse). <code>unresolved</code> means the assumed layout is wrong: inspect <code>/proc/&lt;pid&gt;/fd</code>, the process environment and the data folder, then fix the adapter.</li>
+<li><code>session-tracker sessions -a grok --all</code> (or <code>muse</code>) should match the agent's own session list in ids, folders and titles.</li>
+<li><code>restore --dry-run</code> shows the resume command. Run that command by hand in a new scratch window and confirm it reopens the same conversation.</li>
+<li>Record the result in the adapter's docstring, the README's verification note and both parts of this page.</li>
+</ol>
+<h3>When a Codex release breaks detection</h3>
+<p>Symptom: Codex panes that used to show <code>screen</code> or <code>argv+screen</code> turn <code>unresolved</code> or <code>argv(unconfirmed)</code>. Capture a pane with <code>tmux capture-pane -p -J -t &lt;pane&gt;</code>, update <code>STATUS_RE</code> or <code>PICKER_MARKERS</code>, and add the sanitized capture to <code>CodexScreen</code> tests. If Codex starts writing a pid-to-thread mapping again, add it as the first rule.</p>
+</div></section>
+
+<section class="band" id="gaps"><div class="wrap">
+<h2>Known gaps and open work</h2>
+<ul>
+<li>Grok and Muse adapters have never run against a real install.</li>
+<li>opencode and grok-cli have no pid-to-session record; without <code>-s</code> the id is a guess.</li>
+<li>Codex screen rules depend on TUI wording; <code>daemon-cwd</code> only fires when exactly one candidate thread remains.</li>
+<li>Agents outside tmux are recorded but never restored.</li>
+<li>An adapter whose every session was deleted returns nothing, so its old index entries are not marked <code>gone</code>.</li>
+<li>History keeps one snapshot per day: the last hourly run of that day.</li>
+<li>Concurrent snapshot runs are not locked against each other. Atomic replace prevents torn files; the last writer wins.</li>
+<li>No macOS support: <code>proc.py</code> would need a <code>ps</code>/<code>lsof</code> backend.</li>
+</ul>
+</div></section>
+
+<section class="band" id="troubleshooting"><div class="wrap">
+<h2>Troubleshooting</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Symptom</th><th>Cause and fix</th></tr></thead>
+<tbody>
+<tr><td class="w">Codex pane shows <code>&lt;picker&gt;</code></td><td class="w">The pane sits on the <code>codex resume</code> picker. Pick a thread; the next snapshot records it.</td></tr>
+<tr><td class="w">Codex pane shows <code>&lt;unresolved&gt;</code></td><td class="w">No status-line name, or it matches several threads. Give the thread a distinctive name in Codex, or make sure the pane's status line is visible, then snapshot again.</td></tr>
+<tr><td class="w"><code>skip: only N live panes vs M</code> in <code>cron.log</code></td><td class="w">The partial-layout guard, expected after a reboot until you restore. If the smaller layout is intended, run <code>snapshot --force</code>.</td></tr>
+<tr><td class="w">Restore prints <code>window N … exists, skipped</code></td><td class="w">That index is taken in a live session. Nothing was typed into it. Close or move that window, or restore other sessions with <code>--only</code>.</td></tr>
+<tr><td class="w"><code>note: snapshot is from host X</code></td><td class="w">The repo is shared between hosts. Each host has its own <code>state/&lt;host&gt;/</code>; restoring another host's snapshot is intentional only with <code>--from FILE</code>.</td></tr>
+<tr><td class="w">Old Claude sessions missing from <code>sessions</code></td><td class="w">Claude deleted them after <code>cleanupPeriodDays</code>. <code>sessions --all</code> lists them as gone.</td></tr>
+<tr><td class="w">Nothing new in <code>cron.log</code></td><td class="w"><code>crontab -l | grep session-tracker</code>. If the line is missing, re-run <code>./install.sh</code>.</td></tr>
+<tr><td class="w"><code>cannot parse …/config.json</code></td><td class="w">Invalid JSON in the config file. Fix it, or empty the file to use defaults.</td></tr>
+<tr><td class="w"><code>state: error</code> on a pane</td><td class="w">The adapter raised; the message is in the pane's <code>error</code> field (<code>status --json</code>). Fix the adapter and add a test.</td></tr>
+</tbody></table></div>
+</div></section>
+</div>
+
+<footer class="band"><div class="wrap">
+<p>Session-Tracker · <a href="https://github.com/bryanzhou008/Session-Tracker">github.com/bryanzhou008/Session-Tracker</a> · Documentation for the code on <code>main</code>, December 2026.</p>
+</div></footer>
+
+<script>
+{
+  for (const pre of document.querySelectorAll('pre[data-copy]')) {
+    const head = pre.previousElementSibling;
+    if (!head || !head.classList.contains('codehead')) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Copy';
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(pre.innerText);
+        b.textContent = 'Copied';
+      } catch (e) {
+        b.textContent = 'Select the text to copy';
+      }
+      setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+    });
+    head.appendChild(b);
+  }
+  for (const t of document.querySelectorAll('table.stack')) {
+    const heads = [...t.tHead.rows[0].cells].map(c => c.textContent);
+    for (const r of t.tBodies[0].rows) [...r.cells].forEach((c, i) => { c.dataset.l = heads[i] || ''; });
+  }
+}
+</script>
+</body>
+</html>

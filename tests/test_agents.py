@@ -17,6 +17,7 @@ class Matching(unittest.TestCase):
         self.assertTrue(A["claude"].matches(["/home/u/.local/bin/claude"]))
         self.assertTrue(A["codex"].matches(["node", "/usr/lib/node_modules/@openai/codex/bin/codex.js"]))
         self.assertTrue(A["antigravity"].matches(["agy"]))
+        self.assertTrue(A["opencode"].matches(["/home/u/.opencode/bin/opencode", "-m", "x"]))
         self.assertTrue(A["muse"].matches(["/home/u/.local/bin/muse-bin-1.4.25-R9361.1"]))
         self.assertTrue(A["grok"].matches(["bun", "/home/u/.bun/install/global/node_modules/grok-dev/dist/index.js"]))
         self.assertFalse(A["claude"].matches(["bash"]))
@@ -94,6 +95,21 @@ class CodexScreen(unittest.TestCase):
         self.assertEqual(Codex.argv_id(["resume", "-m", "x", SID]), SID)
         self.assertIsNone(Codex.argv_id(["resume"]))
         self.assertIsNone(Codex.argv_id([SID]))
+
+
+class Index(unittest.TestCase):
+    def test_gone_marking_and_adapter_errors(self):
+        import tempfile
+        from sessiontracker import inventory
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "sessions.json")
+            inventory.update_index(p, [dict(agent="claude", id="a"), dict(agent="claude", id="b")])
+            idx = inventory.update_index(p, [dict(agent="claude", id="a"), dict(agent="codex", id="c")])
+            self.assertTrue(idx["sessions"]["claude:b"]["gone"])
+            self.assertNotIn("gone", idx["sessions"]["claude:a"])
+            idx = inventory.update_index(p, [dict(agent="claude", id=None, error="boom"), dict(agent="codex", id="c")])
+            self.assertNotIn("gone", idx["sessions"]["claude:a"])  # a crashed adapter deleted nothing
+            self.assertEqual(idx["sessions"]["claude:a"]["first_seen"], idx["sessions"]["claude:b"]["first_seen"])
 
 
 if __name__ == "__main__":

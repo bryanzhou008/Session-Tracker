@@ -15,6 +15,11 @@ describe in `config.json`.
 
 Stdlib-only Python ≥ 3.8; needs Linux (`/proc`) and tmux.
 
+Full documentation: [docs/index.html](docs/index.html) (open it in a browser). Part 1 is for people;
+part 2 is the maintainer's manual for coding agents: file formats, the adapter interface, the
+snapshot and restore algorithms, tests, recipes and known gaps. Coding agents: read part 2 before
+changing code.
+
 ## Set up on a server
 
 ```bash
@@ -123,7 +128,7 @@ names, resume template, how to find ids) without writing code. A built-in adapte
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests      # argv filtering, codex screen parsing, matching
+python3 -m unittest discover -s tests      # matching, argv filtering, codex screen parsing, index
 tests/sandbox_restore.sh                   # end-to-end restore on a private tmux server with stub agents
 ```
 

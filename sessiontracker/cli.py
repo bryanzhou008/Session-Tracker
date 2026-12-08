@@ -167,10 +167,11 @@ def _snap_or_empty(cfg):
 
 def cmd_resume(args, cfg, A):
     idx = _load_index(cfg, A, refresh=False)
-    hits = [r for r in idx["sessions"].values() if r["id"].startswith(args.id) or f"{r['agent']}:{r['id']}" == args.id]
+    def match(i):
+        return [r for r in i["sessions"].values() if r["id"].startswith(args.id) or f"{r['agent']}:{r['id']}" == args.id]
+    hits = match(idx)
     if not hits:
-        idx = _load_index(cfg, A, refresh=True)
-        hits = [r for r in idx["sessions"].values() if r["id"].startswith(args.id)]
+        hits = match(_load_index(cfg, A, refresh=True))
     if len(hits) > 1:  # a short prefix can also hit exec/subagent threads; prefer the one live interactive
         inter = [h for h in hits if h.get("kind", "interactive") == "interactive" and not h.get("gone")]
         hits = inter if len(inter) == 1 else hits
